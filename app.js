@@ -1,7 +1,7 @@
 const STORAGE_KEY="fairway_courses_v1";
 const screens=[...document.querySelectorAll(".screen")];
 const navItems=[...document.querySelectorAll(".nav-item")];
-let courses=loadCourses(),activeCourseId=null,activeHoleNumber=1,map=null,drawnItems=null,drawControl=null;
+let courses=loadCourses(),activeCourseId=null,activeHoleNumber=1,map=null,coursePreviewMap=null,drawnItems=null,drawControl=null;
 function loadCourses(){try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY));if(Array.isArray(saved))return saved;}catch(e){console.warn("Could not read saved courses",e);}return [{id:"buckeye-hills",name:"Buckeye Hills Country Club",location:"Greenfield, Ohio",holes:createHoles(),importedFeatures:[],createdAt:new Date().toISOString()}];}
 function createHoles(){return Array.from({length:18},(_,i)=>({number:i+1,par:null,strokeIndex:null,yardage:null,features:[]}));}
 function saveCourses(){localStorage.setItem(STORAGE_KEY,JSON.stringify(courses));}
@@ -88,7 +88,22 @@ document.getElementById("open-scorecard").addEventListener("click",()=>showScree
 document.getElementById("open-shots").addEventListener("click",()=>showScreen("shots"));
 function renderCourses(){const host=document.getElementById("course-list");host.innerHTML="";if(!courses.length){host.innerHTML='<div class="empty-card"><span class="empty-icon">⛳</span><strong>No courses yet</strong><p>Add a course to begin building your library.</p></div>';return;}courses.forEach(course=>{const mapped=course.holes.filter(h=>h.features&&h.features.length).length;const btn=document.createElement("button");btn.className="course-card";btn.innerHTML='<span class="course-thumb">⛳</span><span class="course-card-copy"><strong></strong><small></small></span><span class="course-arrow">›</span>';btn.querySelector("strong").textContent=course.name;btn.querySelector("small").textContent=(course.location||"Location not set")+" · "+mapped+"/18 holes mapped"+(course.source?" · Imported":"");btn.addEventListener("click",()=>openCourse(course.id));host.appendChild(btn);});}
 function currentCourse(){return courses.find(c=>c.id===activeCourseId);}
-function openCourse(id){activeCourseId=id;const c=currentCourse();if(!c)return;document.getElementById("detail-course-name").textContent=c.name;document.getElementById("detail-course-location").textContent=(c.location||"Location not set")+(c.source?" · Imported from OpenStreetMap":"");const loose=(c.importedFeatures||[]).length;document.getElementById("imported-map-note").textContent=loose?loose+" imported map features are available, but OpenStreetMap did not identify their hole numbers. You can still add precise hole layouts in the editor.":(c.source?"No unassigned map features were found; check each hole and fill in any missing scorecard details.":"");renderHoles();showScreen("course-detail");}
+function openCourse(id){activeCourseId=id;const c=currentCourse();if(!c)return;document.getElementById("detail-course-name").textContent=c.name;document.getElementById("detail-course-location").textContent=(c.location||"Location not set")+(c.source?" · Imported from OpenStreetMap":"");const loose=(c.importedFeatures||[]).length;document.getElementById("imported-map-note").textContent=loose?loose+" imported map features are available, but OpenStreetMap did not identify their hole numbers. You can still add precise hole layouts in the editor.":(c.source?"No unassigned map features were found; check each hole and fill in any missing scorecard details.":"");renderHoles();renderImportedCourseMap(c);showScreen("course-detail");}
+function renderImportedCourseMap(course){
+ const host=document.getElementById("imported-map-preview");
+ if(coursePreviewMap){coursePreviewMap.remove();coursePreviewMap=null;}
+ const features=[...(course.importedFeatures||[]),...(course.holes||[]).flatMap(h=>h.features||[])];
+ if(!features.length){host.innerHTML="";return;}
+ host.innerHTML='<div class="section-heading"><h2>Imported Map Features</h2><span class="muted small">'+features.length+' features</span></div><div id="imported-course-map" class="imported-course-map"></div><p class="field-help">These are features found in public map data. Features without a hole number remain at course level until you assign or redraw them.</p>';
+ setTimeout(()=>{
+  if(!window.L||!document.getElementById("imported-course-map"))return;
+  const center=course.coordinates||[39.35,-83.39];
+  coursePreviewMap=L.map("imported-course-map").setView(center,16);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:20,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(coursePreviewMap);
+  const layer=L.geoJSON({type:"FeatureCollection",features},{style:featureStyle,pointToLayer:(f,latlng)=>L.circleMarker(latlng,{radius:7,...featureStyle(f)})}).addTo(coursePreviewMap);
+  const bounds=layer.getBounds();if(bounds.isValid())coursePreviewMap.fitBounds(bounds.pad(.18));
+ },160);
+}
 function renderHoles(){const c=currentCourse();if(!c)return;const mapped=c.holes.filter(h=>h.features&&h.features.length).length;document.getElementById("course-hole-count").textContent=mapped+" / 18";document.getElementById("course-progress-fill").style.width=(mapped/18*100)+"%";const grid=document.getElementById("hole-grid");grid.innerHTML="";c.holes.forEach(h=>{const b=document.createElement("button");b.className="hole-tile"+(h.features&&h.features.length?" complete":"");b.innerHTML='<strong></strong><small></small>';b.querySelector("strong").textContent="Hole "+h.number;b.querySelector("small").textContent=(h.par?"Par "+h.par:"Set par")+(h.yardage?" · "+h.yardage+" yd":"");b.addEventListener("click",()=>openHole(h.number));grid.appendChild(b);});}
 function addCourse(){const name=prompt("Enter the golf course name:");if(!name||!name.trim())return;const location=prompt("Enter the city and state (optional):","")||"";const course={id:"course-"+Date.now(),name:name.trim(),location:location.trim(),holes:createHoles(),importedFeatures:[],createdAt:new Date().toISOString()};courses.push(course);saveCourses();renderCourses();openCourse(course.id);}
 document.getElementById("add-course").addEventListener("click",addCourse);
