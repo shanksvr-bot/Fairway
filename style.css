@@ -30,3 +30,15 @@
 .range-data-note{padding:9px 2px}
 .range-target-pin span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#f5d54b;color:#172b22;border:2px solid white;box-shadow:0 1px 6px #0008;font-size:21px;font-weight:700}
 @media(min-width:650px){.rangefinder-screen{margin-left:0;margin-right:0;padding:0}.rangefinder-map{height:520px}}
+
+/* High-detail NAIP hole mapping controls */
+.green-edge-distances{display:flex;gap:12px;margin-top:2px;font-size:10px;color:#dbe9dc}
+.green-edge-distances span{display:flex;gap:4px;align-items:center}
+.green-edge-distances b{font:700 11px "DM Sans";color:#fff}
+.course-point-icon{background:transparent;border:0}
+.course-point{display:block;width:16px;height:16px;border:3px solid #fff;border-radius:50%;box-shadow:0 1px 5px #172b2280;background:#176b4b}
+.course-point.green_front{background:#39a65a}
+.course-point.green_center{background:#176b4b;width:19px;height:19px}
+.course-point.green_back{background:#78c77d}
+.course-point.pin{background:#e74c3c}
+.course-point.tee{background:#176b4b}
