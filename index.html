@@ -22,13 +22,21 @@
 <button class="feature-card" id="open-shots"><span class="feature-icon">⌁</span><span><strong>Shot Tracking</strong><small>Record locations and club selection</small></span><b>›</b></button>
 <div class="notice"><strong>Built for the course</strong><p>Scoring will work offline. Course maps will need to be prepared for offline use before a round.</p></div></section>
 
-<section id="courses" class="screen"><p class="eyebrow">COURSE LIBRARY</p><div class="title-row"><h1>Courses</h1><button class="primary-button compact" id="add-course">＋ Add Course</button></div><p class="muted">Your own editable course library. Course information is saved on this device for now.</p>
+<section id="courses" class="screen"><p class="eyebrow">COURSE LIBRARY</p><div class="title-row"><h1>Courses</h1><span class="small muted">COURSE LIBRARY</span></div><p class="muted">Search for a course and import available public map data, or create one manually.</p>
+<div class="import-panel">
+<label for="course-search">Find a golf course</label>
+<div class="search-row"><input id="course-search" type="search" placeholder="Course name, city or ZIP code" autocomplete="off"><button class="primary-button compact" id="search-courses">Search</button></div>
+<p class="field-help">Search runs only when you tap Search. Public map coverage varies by course.</p>
+<div id="import-status" class="import-status" aria-live="polite"></div>
+<div id="import-results" class="import-results"></div>
+</div>
+<div class="manual-add-row"><span>Can't find your course?</span><button class="secondary-button compact" id="add-course">＋ Create Manually</button></div>
 <div id="course-list" class="course-list"></div><div class="notice"><strong>Course mapping tip</strong><p>Open a course, choose a hole, then use the map tools to mark tees, greens, fairways and hazards. Map drawings are saved with the course.</p></div></section>
 
 <section id="stats" class="screen"><p class="eyebrow">YOUR PERFORMANCE</p><h1>Statistics</h1><p class="muted">Understand your game over time.</p><div class="stats-grid">
 <article class="stat-card"><span>Fairways Hit</span><strong>—</strong><small>Coming soon</small></article><article class="stat-card"><span>Greens in Regulation</span><strong>—</strong><small>Coming soon</small></article><article class="stat-card"><span>Putts per Round</span><strong>—</strong><small>Coming soon</small></article><article class="stat-card"><span>Driving Distance</span><strong>—</strong><small>Coming soon</small></article></div><div class="empty-card"><strong>Your stats will appear here</strong><p>Record rounds and hole-by-hole details to build your personal golf profile.</p></div></section>
 
-<section id="profile" class="screen"><p class="eyebrow">YOUR ACCOUNT</p><h1>Profile</h1><div class="profile-card"><div class="avatar">G</div><div><strong>Golfer</strong><p class="muted small">Your Fairway profile</p></div></div><h2 class="subheading">My Bag</h2><button class="feature-card"><span class="feature-icon">♧</span><span><strong>Club Distances</strong><small>Track your typical carry distances</small></span><b>›</b></button><h2 class="subheading">App</h2><div class="settings-card"><div><strong>Fairway</strong><p class="muted small">Version 1.1 · Course library and editor</p></div><span class="version">v1.1</span></div></section>
+<section id="profile" class="screen"><p class="eyebrow">YOUR ACCOUNT</p><h1>Profile</h1><div class="profile-card"><div class="avatar">G</div><div><strong>Golfer</strong><p class="muted small">Your Fairway profile</p></div></div><h2 class="subheading">My Bag</h2><button class="feature-card"><span class="feature-icon">♧</span><span><strong>Club Distances</strong><small>Track your typical carry distances</small></span><b>›</b></button><h2 class="subheading">App</h2><div class="settings-card"><div><strong>Fairway</strong><p class="muted small">Version 1.2 · Automatic course importer</p></div><span class="version">v1.2</span></div></section>
 
 <section id="course-detail" class="screen sub-screen"><button class="back-button" data-go="courses">‹ Course Library</button><div class="title-row"><div><p class="eyebrow">COURSE DETAILS</p><h1 id="detail-course-name">Course</h1></div><button class="text-button" id="edit-course-info">Edit</button></div><p id="detail-course-location" class="muted"></p><div class="course-progress"><div><strong id="course-hole-count">0 / 18</strong><span>holes mapped</span></div><div class="progress-track"><span id="course-progress-fill"></span></div></div><div class="section-heading"><h2>Holes</h2><span class="muted small">SELECT TO EDIT</span></div><div id="hole-grid" class="hole-grid"></div><button class="secondary-button full" id="add-holes">＋ Restore 18-hole layout</button></section>
 
