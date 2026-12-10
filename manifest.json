@@ -1,0 +1,19 @@
+{
+  "name": "Fairway Golf",
+  "short_name": "Fairway",
+  "description": "Your golf rounds, courses, scores and stats in one place.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6f2",
+  "theme_color": "#102b22",
+  "icons": [
+    {
+      "src": "./assets/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
