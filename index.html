@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#102b22">
+  <meta name="description" content="Fairway — your golf rounds, courses, scores and stats in one place.">
+  <title>Fairway Golf</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./assets/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#home" aria-label="Fairway home"><span class="brand-mark">F</span><span>FAIRWAY</span></a>
+    <span id="connection" class="connection"><i></i> Online</span>
+  </header>
+
+  <main>
+    <section id="home" class="screen active">
+      <div class="welcome">
+        <p class="eyebrow">YOUR GOLF COMPANION</p>
+        <h1>Play smarter.<br><em>Track every round.</em></h1>
+        <p class="muted">Your courses, scorecards and golf stats — all in one place.</p>
+        <button class="primary-button" data-go="play">＋&nbsp; Start a Round</button>
+      </div>
+      <div class="section-heading"><h2>Your Golf</h2><span class="muted small">OVERVIEW</span></div>
+      <div class="stats-grid">
+        <article class="stat-card"><span>Handicap Index</span><strong id="handicap">—</strong><small>Coming soon</small></article>
+        <article class="stat-card"><span>Rounds Played</span><strong id="rounds">0</strong><small>All time</small></article>
+        <article class="stat-card"><span>Scoring Average</span><strong id="average">—</strong><small>18-hole rounds</small></article>
+        <article class="stat-card"><span>Best Round</span><strong id="best">—</strong><small>18-hole score</small></article>
+      </div>
+      <div class="section-heading"><h2>Recent Rounds</h2><button class="text-button" data-go="stats">View all</button></div>
+      <div class="empty-card"><span class="empty-icon">🏌️</span><strong>Your round history starts here</strong><p>Play your first round to start building your golf history.</p></div>
+    </section>
+
+    <section id="play" class="screen">
+      <p class="eyebrow">ON THE COURSE</p><h1>Play Golf</h1>
+      <p class="muted">Everything you need during your round.</p>
+      <button class="feature-card featured" id="open-rangefinder"><span class="feature-icon">◎</span><span><strong>GPS Rangefinder</strong><small>Course map and live distances</small></span><b>›</b></button>
+      <button class="feature-card" id="open-scorecard"><span class="feature-icon">▤</span><span><strong>Digital Scorecard</strong><small>Track strokes, putts and penalties</small></span><b>›</b></button>
+      <button class="feature-card" id="open-shots"><span class="feature-icon">⌁</span><span><strong>Shot Tracking</strong><small>Record locations and club selection</small></span><b>›</b></button>
+      <div class="notice"><strong>Built for the course</strong><p>Scoring will be designed to work offline. Download course details and map data before teeing off.</p></div>
+    </section>
+
+    <section id="courses" class="screen">
+      <p class="eyebrow">COURSE LIBRARY</p><h1>Courses</h1>
+      <p class="muted">Build and manage your own course maps.</p>
+      <div class="empty-card"><span class="empty-icon">⛳</span><strong>Your course library is ready to grow</strong><p>Add a course, map its holes, and mark tees, greens, fairways and hazards.</p><button class="primary-button" id="add-course">＋ Add a Course</button></div>
+      <div class="notice"><strong>First test course</strong><p>Buckeye Hills Country Club · Greenfield, Ohio</p><small>Planned as our initial mapping and GPS test course.</small></div>
+    </section>
+
+    <section id="stats" class="screen">
+      <p class="eyebrow">YOUR PERFORMANCE</p><h1>Statistics</h1>
+      <p class="muted">Understand your game over time.</p>
+      <div class="stats-grid">
+        <article class="stat-card"><span>Fairways Hit</span><strong>—</strong><small>Coming soon</small></article>
+        <article class="stat-card"><span>Greens in Regulation</span><strong>—</strong><small>Coming soon</small></article>
+        <article class="stat-card"><span>Putts per Round</span><strong>—</strong><small>Coming soon</small></article>
+        <article class="stat-card"><span>Driving Distance</span><strong>—</strong><small>Coming soon</small></article>
+      </div>
+      <div class="empty-card"><strong>Your stats will appear here</strong><p>Record rounds and hole-by-hole details to build your personal golf profile.</p></div>
+    </section>
+
+    <section id="profile" class="screen">
+      <p class="eyebrow">YOUR ACCOUNT</p><h1>Profile</h1>
+      <div class="profile-card"><div class="avatar">G</div><div><strong>Golfer</strong><p class="muted small">Your Fairway profile</p></div></div>
+      <h2 class="subheading">My Bag</h2>
+      <button class="feature-card"><span class="feature-icon">♧</span><span><strong>Club Distances</strong><small>Track your typical carry distances</small></span><b>›</b></button>
+      <h2 class="subheading">App</h2>
+      <div class="settings-card"><div><strong>Fairway</strong><p class="muted small">Version 1.0 · Initial release</p></div><span class="version">v1.0</span></div>
+      <p class="muted tiny">Fairway is an independent golf companion. Course mapping, scoring and statistics will be added incrementally.</p>
+    </section>
+
+    <section id="rangefinder" class="screen sub-screen">
+      <button class="back-button" data-go="play">‹ Back</button><p class="eyebrow">GPS RANGEFINDER</p><h1>Course Map</h1>
+      <div class="map-placeholder"><div class="map-crosshair">◎</div><strong>Course map coming next</strong><p>Select a course to view hole layouts and live yardages.</p></div>
+      <button class="primary-button full" id="request-location">Use My Location</button><p id="gps-status" class="muted small"></p>
+    </section>
+
+    <section id="scorecard" class="screen sub-screen">
+      <button class="back-button" data-go="play">‹ Back</button><p class="eyebrow">ROUND SCORING</p><h1>Digital Scorecard</h1>
+      <div class="empty-card"><span class="empty-icon">▤</span><strong>No active round</strong><p>Start a round and choose a course to open your scorecard.</p><button class="primary-button" data-go="courses">Choose Course</button></div>
+    </section>
+
+    <section id="shots" class="screen sub-screen">
+      <button class="back-button" data-go="play">‹ Back</button><p class="eyebrow">SHOT HISTORY</p><h1>Shot Tracking</h1>
+      <div class="empty-card"><span class="empty-icon">⌁</span><strong>Shot tracking is coming soon</strong><p>Record shot locations, clubs and distances during a round.</p></div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Main navigation">
+    <button class="nav-item active" data-go="home"><span>⌂</span><small>Home</small></button>
+    <button class="nav-item" data-go="play"><span>⛳</span><small>Play</small></button>
+    <button class="nav-item" data-go="courses"><span>▦</span><small>Courses</small></button>
+    <button class="nav-item" data-go="stats"><span>▥</span><small>Stats</small></button>
+    <button class="nav-item" data-go="profile"><span>○</span><small>Profile</small></button>
+  </nav>
+  <script src="./app.js"></script>
+</body>
+</html>
