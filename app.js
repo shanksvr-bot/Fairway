@@ -229,7 +229,7 @@ function renderRangeHole(){
  document.getElementById("rf-hole-title").textContent="Hole "+h.number;
  document.getElementById("rf-hole-meta").textContent=[h.par?"Par "+h.par:null,h.yardage?formatYards(h.yardage):null].filter(Boolean).join(" · ")||"Satellite hole view";
  const note=document.getElementById("range-data-note");
- note.textContent=(h.features&&h.features.length)?"Mapped hole features are displayed over USGS imagery. Green distance is measured to the mapped green area center; confirm mapping accuracy before play.":"This course record has no mapped layout for Hole "+h.number+". GPS position and tap-to-measure are active, but Fairway will not invent a green location or yardage.";
+ note.textContent=(!c.coordinates?"Course coordinates are missing for this course. Add a reliable course location before relying on this map. ":"")+(h.features&&h.features.length?"Mapped hole features are displayed over USGS imagery. Green distance is measured to the mapped green area center; confirm mapping accuracy before play.":"This course record has no mapped layout for Hole "+h.number+". GPS position and tap-to-measure are active, but Fairway will not invent a green location or yardage.");
  greenCenter=null;
  if(rangeHoleLayer){rangeHoleLayer.clearLayers();}
  if(!rangefinderMap){
