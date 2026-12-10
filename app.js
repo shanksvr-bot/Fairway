@@ -10,29 +10,45 @@ function setImportStatus(message){document.getElementById("import-status").textC
 function escapeHTML(value){return String(value||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 const OPENGOLF_API="https://api.opengolfapi.org";
 async function searchCourses(){
- const query=document.getElementById("course-search").value.trim(),host=document.getElementById("import-results");
- host.innerHTML="";if(!query){setImportStatus("Enter a course name, city or ZIP code.");return;}
- if(!navigator.onLine){setImportStatus("Course search requires an internet connection.");return;}
- setImportStatus("Searching the OpenGolf course directory…");
+ const input=document.getElementById("course-search"),button=document.getElementById("search-courses"),host=document.getElementById("import-results");
+ const query=input.value.trim();
+ host.innerHTML="";
+ if(!query){setImportStatus("Enter a golf course name to search.");input.focus();return;}
+ if(!navigator.onLine){setImportStatus("You are offline. Connect to the internet and try again.");return;}
+ button.disabled=true;button.textContent="Searching…";
+ setImportStatus("Searching the course directory for “"+query+"”…");
  try{
-  const url=OPENGOLF_API+"/v1/courses/search?q="+encodeURIComponent(query)+"&limit=12";
-  const response=await fetch(url,{headers:{Accept:"application/json"}});
-  if(!response.ok)throw new Error("Course directory returned HTTP "+response.status);
-  const data=await response.json(),results=Array.isArray(data)?data:(data.courses||[]);
-  if(!results.length){setImportStatus("No matching course was found. Try the official course name or add its city.");return;}
-  setImportStatus("Found "+(data.total||results.length)+" possible course match(es). Choose the correct one to import its scorecard and available map features.");
+  const url=OPENGOLF_API+"/v1/courses/search?q="+encodeURIComponent(query)+"&limit=20";
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
+  let response;
+  try{response=await fetch(url,{headers:{Accept:"application/json"},signal:controller.signal});}
+  finally{clearTimeout(timeout);}
+  const body=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(body.error||("Course directory returned HTTP "+response.status));
+  const results=Array.isArray(body)?body:(Array.isArray(body.courses)?body.courses:[]);
+  if(!results.length){
+   setImportStatus("No course names matched “"+query+"”. This directory searches course names, not city names or ZIP codes. Try a shorter part of the official course name, such as “Buckeye”.");
+   return;
+  }
+  setImportStatus("Found "+(body.count??results.length)+" possible match(es). Select Import beside the correct course.");
   results.forEach(result=>{
    const card=document.createElement("div");card.className="import-result";
    const copy=document.createElement("div");copy.className="import-result-copy";
    const strong=document.createElement("strong");strong.textContent=result.course_name||result.name||"Golf course";
    const small=document.createElement("small");small.textContent=[result.city,result.state,result.course_type,result.par_total?"Par "+result.par_total:null,result.total_yardage?Number(result.total_yardage).toLocaleString()+" yd":null].filter(Boolean).join(" · ");
    copy.append(strong,small);
-   const button=document.createElement("button");button.className="primary-button compact";button.textContent="Import";
-   button.addEventListener("click",()=>importCourseResult(result,button));
-   card.append(copy,button);host.appendChild(card);
+   const importButton=document.createElement("button");importButton.type="button";importButton.className="primary-button compact";importButton.textContent="Import";
+   importButton.addEventListener("click",()=>importCourseResult(result,importButton));
+   card.append(copy,importButton);host.appendChild(card);
   });
   host.insertAdjacentHTML("beforeend",COURSE_ATTRIBUTION);
- }catch(error){console.error(error);setImportStatus("Course search is temporarily unavailable. Please try again shortly.");}
+ }catch(error){
+  console.error("Fairway course search failed:",error);
+  const message=error.name==="AbortError"?"The course directory took too long to respond. Please try again.":(error.message||"Unknown network error");
+  setImportStatus("Search failed: "+message+". Check your internet connection and try again.");
+ }finally{
+  button.disabled=false;button.textContent="Search";
+ }
 }
 document.getElementById("search-courses").addEventListener("click",searchCourses);
 document.getElementById("course-search").addEventListener("keydown",e=>{if(e.key==="Enter")searchCourses();});
