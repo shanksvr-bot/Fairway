@@ -70,7 +70,7 @@ document.getElementById("search-courses").addEventListener("click",searchCourses
 document.getElementById("course-search").addEventListener("keydown",e=>{if(e.key==="Enter")searchCourses();});
 function featureKind(properties){
  const raw=String(properties.kind||properties.feature_type||properties.type||properties.golf||properties.category||"").toLowerCase();
- if(raw.includes("tee"))return"tee";if(raw.includes("green"))return"green";if(raw.includes("fairway"))return"fairway";if(raw.includes("bunker")||raw.includes("sand"))return"bunker";if(raw.includes("water")||raw.includes("pond")||raw.includes("lake"))return"water";if(raw.includes("path")||raw.includes("cart"))return"path";return null;
+ if(raw==="hole"||raw.includes("play_line"))return"play_line";if(raw.includes("tee"))return"tee";if(raw.includes("green"))return"green";if(raw.includes("fairway"))return"fairway";if(raw.includes("bunker")||raw.includes("sand"))return"bunker";if(raw.includes("water")||raw.includes("pond")||raw.includes("lake"))return"water";if(raw.includes("path")||raw.includes("cart"))return"path";return null;
 }
 function featureHoleNumber(properties){const raw=properties.hole||properties.hole_number||properties.hole_num||properties.hole_no||properties.ref||"";const match=String(raw).match(/(?:^|\D)(1[0-8]|[1-9])(?:$|\D)/);return match?Number(match[1]):null;}
 function normalizeTeeSets(payload){
@@ -93,6 +93,45 @@ function importFeatureCollection(data,course){
   else course.importedFeatures.push(feature);
  });
 }
+
+async function importOSMHoleGeometry(course){
+ if(!course.coordinates||course.coordinates.length!==2)return 0;
+ const [lat,lon]=course.coordinates;
+ const query='[out:json][timeout:20];(nwr(around:1200,'+lat+','+lon+')["golf"~"^(hole|green|fairway|tee|bunker|water_hazard)$"];);out geom;';
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),18000);
+ let response;
+ try{
+  response=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8"},body:"data="+encodeURIComponent(query),signal:controller.signal});
+ }finally{clearTimeout(timeout);}
+ if(!response.ok)throw new Error("OpenStreetMap geometry lookup returned HTTP "+response.status);
+ const payload=await response.json(),existing=new Set();
+ (course.importedFeatures||[]).concat(...(course.holes||[]).map(h=>h.features||[])).forEach(f=>{if(f.properties&&f.properties.osmId)existing.add(f.properties.osmId);});
+ let imported=0;
+ (payload.elements||[]).forEach(element=>{
+  const tags=element.tags||{},raw=String(tags.golf||"").toLowerCase();
+  const kindMap={hole:"play_line",green:"green",fairway:"fairway",tee:"tee",bunker:"bunker",water_hazard:"water"};
+  const kind=kindMap[raw];if(!kind)return;
+  const osmId=element.type+"/"+element.id;if(existing.has(osmId))return;
+  let geometry=null;
+  if(element.type==="node"&&Number.isFinite(element.lat)&&Number.isFinite(element.lon)){
+   geometry={type:"Point",coordinates:[element.lon,element.lat]};
+  }else if(element.type==="way"&&Array.isArray(element.geometry)&&element.geometry.length>=2){
+   const coordinates=element.geometry.map(p=>[p.lon,p.lat]);
+   const first=coordinates[0],last=coordinates[coordinates.length-1];
+   const closed=coordinates.length>=4&&first[0]===last[0]&&first[1]===last[1];
+   geometry=closed?{type:"Polygon",coordinates:[coordinates]}:{type:"LineString",coordinates};
+  }
+  if(!geometry)return;
+  const feature={type:"Feature",geometry,properties:{kind,source:"OpenStreetMap",osmId,ref:tags.ref||tags["golf:hole"]||"",name:tags.name||""}};
+  const number=featureHoleNumber({ref:tags.ref||tags["golf:hole"]||"",hole:tags["golf:hole"]||""});
+  if(number&&course.holes[number-1])course.holes[number-1].features.push(feature);
+  else course.importedFeatures.push(feature);
+  existing.add(osmId);imported++;
+ });
+ course.mapDataSource="OpenStreetMap";
+ return imported;
+}
+
 async function importCourseResult(result,button){
  button.disabled=true;button.textContent="Importing…";
  const id=result.id,name=result.course_name||result.name||"Golf course",sourceId=String(id);
@@ -144,15 +183,16 @@ async function importCourseResult(result,button){
   setImportStatus("We couldn't import that course right now. "+(error.message||"Please try again."));
  }
 }
-function renderImportSummary(course,mapped){
+function renderImportSummary(course,mapped,osmFeatureCount=0){
  const pars=course.holes.filter(h=>h.par).length,teeCount=course.tees.length;
  const yardages=course.holes.filter(h=>h.teeYardages&&Object.keys(h.teeYardages).length).length;
  const warning=course.scorecardWarning?course.scorecardWarning+" ":"";
- setImportStatus("Imported "+course.name+". "+warning+pars+"/18 valid hole pars, "+teeCount+" tee sets, and tee yardages for "+yardages+"/18 holes. The public directory does not provide verified hole-map geometry for this course.");
+ const geometry=mapped?mapped+"/18 holes have hole-assigned geometry":(osmFeatureCount?osmFeatureCount+" OpenStreetMap features imported, but their hole numbers were not identified":"no hole-by-hole geometry is mapped in OpenStreetMap for this course");
+ setImportStatus("Imported "+course.name+". "+warning+pars+"/18 valid hole pars, "+teeCount+" tee sets, tee yardages for "+yardages+"/18 holes; "+geometry+".");
 }
 function renderCourses(){const host=document.getElementById("course-list");host.innerHTML="";if(!courses.length){host.innerHTML='<div class="empty-card"><span class="empty-icon">⛳</span><strong>No courses yet</strong><p>Add a course to begin building your library.</p></div>';return;}courses.forEach(course=>{const mapped=course.holes.filter(h=>h.features&&h.features.length).length;const btn=document.createElement("button");btn.className="course-card";btn.innerHTML='<span class="course-thumb">⛳</span><span class="course-card-copy"><strong></strong><small></small></span><span class="course-arrow">›</span>';btn.querySelector("strong").textContent=course.name;btn.querySelector("small").textContent=(course.location||"Location not set")+" · "+mapped+"/18 holes mapped"+(course.source?" · Imported":"");btn.addEventListener("click",()=>openCourse(course.id));host.appendChild(btn);});}
 function currentCourse(){return courses.find(c=>c.id===activeCourseId);}
-function openCourse(id){activeCourseId=id;const c=currentCourse();if(!c)return;document.getElementById("detail-course-name").textContent=c.name;document.getElementById("detail-course-location").textContent=(c.location||"Location not set")+(c.source?" · Imported from OpenGolfAPI":"")+(c.par?" · Par "+c.par:"")+(c.totalYardage?" · "+Number(c.totalYardage).toLocaleString()+" yd":"")+(c.tees&&c.tees.length?" · "+c.tees.length+" tee sets":"");const loose=(c.importedFeatures||[]).length;document.getElementById("imported-map-note").textContent=(c.scorecardWarning?c.scorecardWarning+" ":"")+(loose?loose+" imported map features are available, but the source did not identify their hole numbers.":(c.source?"Only the course location is available from the public directory. Individual holes, fairways, greens and hazards are not mapped in its public data.":""));renderHoles();renderImportedCourseMap(c);showScreen("course-detail");}
+function openCourse(id){activeCourseId=id;const c=currentCourse();if(!c)return;document.getElementById("detail-course-name").textContent=c.name;document.getElementById("detail-course-location").textContent=(c.location||"Location not set")+(c.source?" · Imported from OpenGolfAPI":"")+(c.par?" · Par "+c.par:"")+(c.totalYardage?" · "+Number(c.totalYardage).toLocaleString()+" yd":"")+(c.tees&&c.tees.length?" · "+c.tees.length+" tee sets":"");const loose=(c.importedFeatures||[]).length,mapped=c.holes.filter(h=>h.features&&h.features.length).length;document.getElementById("imported-map-note").textContent=(c.scorecardWarning?c.scorecardWarning+" ":"")+(mapped?mapped+" of 18 holes have mapped features.":"")+(loose?" "+loose+" additional OpenStreetMap features are available, but their hole numbers were not identified.":(!mapped?" No hole-by-hole geometry was found in the public map data for this course. You can trace it from free NAIP imagery in the hole editor.":""));renderHoles();renderImportedCourseMap(c);showScreen("course-detail");}
 function renderImportedCourseMap(course){
  const host=document.getElementById("imported-map-preview");
  if(coursePreviewMap){coursePreviewMap.remove();coursePreviewMap=null;}
@@ -177,7 +217,7 @@ document.getElementById("add-course").addEventListener("click",addCourse);
 document.getElementById("add-holes").addEventListener("click",()=>{const c=currentCourse();if(!c)return;if(c.holes.length!==18)c.holes=createHoles();saveCourses();renderHoles();});
 document.getElementById("edit-course-info").addEventListener("click",()=>{const c=currentCourse();if(!c)return;const name=prompt("Course name:",c.name);if(name===null)return;const location=prompt("Course location:",c.location||"");if(location===null)return;c.name=name.trim()||c.name;c.location=location.trim();saveCourses();openCourse(c.id);renderCourses();});
 function openHole(number){activeHoleNumber=number;const c=currentCourse(),h=c.holes.find(x=>x.number===number);if(!h)return;document.getElementById("hole-title").textContent="Hole "+number;document.getElementById("hole-par").value=h.par||4;document.getElementById("hole-index").value=h.strokeIndex||"";document.getElementById("hole-yardage").value=h.yardage||"";showScreen("hole-editor");setTimeout(()=>initHoleMap(h.features||[]),150);}
-function featureStyle(feature){const t=feature.properties&&feature.properties.kind;const styles={tee:{color:"#176b4b",fillColor:"#176b4b",fillOpacity:.9},green_front:{color:"#fff",fillColor:"#2d9b53",fillOpacity:1},green_center:{color:"#fff",fillColor:"#176b4b",fillOpacity:1},green_back:{color:"#fff",fillColor:"#65bb72",fillOpacity:1},pin:{color:"#fff",fillColor:"#e74c3c",fillOpacity:1},green:{color:"#398b45",fillColor:"#72bb69",fillOpacity:.55},fairway:{color:"#699d48",fillColor:"#b4d69b",fillOpacity:.45},bunker:{color:"#b18a35",fillColor:"#e5c77b",fillOpacity:.75},water:{color:"#2788ad",fillColor:"#65b6d2",fillOpacity:.65},path:{color:"#8d795c",weight:4}};return styles[t]||{color:"#176b4b"};}
+function featureStyle(feature){const t=feature.properties&&feature.properties.kind;const styles={tee:{color:"#176b4b",fillColor:"#176b4b",fillOpacity:.9},green_front:{color:"#fff",fillColor:"#2d9b53",fillOpacity:1},green_center:{color:"#fff",fillColor:"#176b4b",fillOpacity:1},green_back:{color:"#fff",fillColor:"#65bb72",fillOpacity:1},pin:{color:"#fff",fillColor:"#e74c3c",fillOpacity:1},green:{color:"#398b45",fillColor:"#72bb69",fillOpacity:.55},fairway:{color:"#699d48",fillColor:"#b4d69b",fillOpacity:.45},bunker:{color:"#b18a35",fillColor:"#e5c77b",fillOpacity:.75},water:{color:"#2788ad",fillColor:"#65b6d2",fillOpacity:.65},path:{color:"#8d795c",weight:4},play_line:{color:"#f0d66a",weight:4,dashArray:"6 5"}};return styles[t]||{color:"#176b4b"};}
 function initHoleMap(features){
  if(!window.L){document.getElementById("hole-map").innerHTML="Map library could not load. Connect to the internet and refresh.";return;}
  if(map){map.remove();map=null;}
@@ -280,7 +320,7 @@ function renderRangeHole(){
  document.getElementById("rf-hole-title").textContent="Hole "+h.number;
  document.getElementById("rf-hole-meta").textContent=[h.par?"Par "+h.par:null,h.yardage?formatYards(h.yardage):null].filter(Boolean).join(" · ")||"Satellite hole view";
  const note=document.getElementById("range-data-note");
- note.textContent=(!c.coordinates?"Course coordinates are missing for this course. Add a reliable course location before relying on this map. ":"")+(h.features&&h.features.length?"Mapped hole features are displayed over USGS imagery. Green distance is measured to the mapped green area center; confirm mapping accuracy before play.":"This course record has no mapped layout for Hole "+h.number+". GPS position and tap-to-measure are active, but Fairway will not invent a green location or yardage.");
+ note.textContent=(!c.coordinates?"Course coordinates are missing for this course. Add a reliable course location before relying on this map. ":"")+(h.features&&h.features.length?"Mapped hole features are displayed over high-resolution USGS NAIP imagery. Distances use mapped green points or the green-area center; confirm mapping accuracy before play.":"This course record has no mapped layout for Hole "+h.number+". GPS position and tap-to-measure are active. Fairway will not invent a green location or yardage.");
  greenCenter=null;greenFront=null;greenBack=null;
  if(rangeHoleLayer){rangeHoleLayer.clearLayers();}
  if(!rangefinderMap){
