@@ -2,6 +2,21 @@ const STORAGE_KEY="fairway_courses_v1";
 const screens=[...document.querySelectorAll(".screen")];
 const navItems=[...document.querySelectorAll(".nav-item")];
 let courses=loadCourses(),activeCourseId=null,activeHoleNumber=1,map=null,coursePreviewMap=null,drawnItems=null,drawControl=null;
+
+function showScreen(id){
+ const target=document.getElementById(id);
+ if(!target)return;
+ screens.forEach(screen=>screen.classList.toggle("active",screen.id===id));
+ const parent={ "course-detail":"courses","hole-editor":"courses","rangefinder":"play","scorecard":"play","shots":"play" }[id]||id;
+ navItems.forEach(item=>item.classList.toggle("active",item.dataset.go===parent));
+ window.scrollTo({top:0,behavior:"instant"});
+}
+document.querySelectorAll("[data-go]").forEach(button=>{
+ button.addEventListener("click",event=>{
+  event.preventDefault();
+  showScreen(button.dataset.go);
+ });
+});
 function loadCourses(){try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY));if(Array.isArray(saved))return saved;}catch(e){console.warn("Could not read saved courses",e);}return [{id:"buckeye-hills",name:"Buckeye Hills Country Club",location:"Greenfield, Ohio",holes:createHoles(),importedFeatures:[],createdAt:new Date().toISOString()}];}
 function createHoles(){return Array.from({length:18},(_,i)=>({number:i+1,par:null,strokeIndex:null,yardage:null,features:[]}));}
 function saveCourses(){localStorage.setItem(STORAGE_KEY,JSON.stringify(courses));}
