@@ -1,9 +1,10 @@
 const STORAGE_KEY="fairway_courses_v1";
 const screens=[...document.querySelectorAll(".screen")];
 const navItems=[...document.querySelectorAll(".nav-item")];
-let courses=loadCourses(),activeCourseId=null,activeHoleNumber=1,map=null,coursePreviewMap=null,drawnItems=null,drawControl=null;
+let courses=loadCourses(),activeCourseId=null,activeHoleNumber=1,map=null,coursePreviewMap=null,drawnItems=null,drawControl=null,rangefinderMap=null,rangeHoleLayer=null,golferMarker=null,tapMarker=null,gpsWatchId=null,currentPosition=null,greenCenter=null;
 
 function showScreen(id){
+ if(id!=="rangefinder")stopRangeGPS();
  const target=document.getElementById(id);
  if(!target)return;
  screens.forEach(screen=>screen.classList.toggle("active",screen.id===id));
@@ -17,7 +18,7 @@ document.querySelectorAll("[data-go]").forEach(button=>{
   showScreen(button.dataset.go);
  });
 });
-function loadCourses(){try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY));if(Array.isArray(saved))return saved;}catch(e){console.warn("Could not read saved courses",e);}return [{id:"buckeye-hills",name:"Buckeye Hills Country Club",location:"Greenfield, Ohio",holes:createHoles(),importedFeatures:[],createdAt:new Date().toISOString()}];}
+function loadCourses(){try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY));if(Array.isArray(saved)){saved.forEach(c=>{if(c.name&&/buckeye hills/i.test(c.name)&&!c.coordinates)c.coordinates=[39.38071,-83.44823];});return saved;}}catch(e){console.warn("Could not read saved courses",e);}return [{id:"buckeye-hills",name:"Buckeye Hills Country Club",location:"Greenfield, Ohio",coordinates:[39.38071,-83.44823],holes:createHoles(),importedFeatures:[],createdAt:new Date().toISOString()}];}
 function createHoles(){return Array.from({length:18},(_,i)=>({number:i+1,par:null,strokeIndex:null,yardage:null,features:[]}));}
 function saveCourses(){localStorage.setItem(STORAGE_KEY,JSON.stringify(courses));}
 const COURSE_ATTRIBUTION='<div class="import-attribution">Course data from OpenGolfAPI. Upstream map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · ODbL 1.0.</div>';
@@ -162,7 +163,7 @@ function renderImportedCourseMap(course){
   const mapHost=document.getElementById("imported-course-map");
   if(!window.L||!mapHost)return;
   coursePreviewMap=L.map("imported-course-map").setView(center,16);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:20,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(coursePreviewMap);
+  L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",{maxZoom:16,attribution:'Imagery: USDA, USGS The National Map'}).addTo(coursePreviewMap);
   L.marker(center).addTo(coursePreviewMap).bindPopup(course.name).openPopup();
   if(features.length){
    const layer=L.geoJSON({type:"FeatureCollection",features},{style:featureStyle,pointToLayer:(f,latlng)=>L.circleMarker(latlng,{radius:7,...featureStyle(f)})}).addTo(coursePreviewMap);
@@ -177,11 +178,97 @@ document.getElementById("add-holes").addEventListener("click",()=>{const c=curre
 document.getElementById("edit-course-info").addEventListener("click",()=>{const c=currentCourse();if(!c)return;const name=prompt("Course name:",c.name);if(name===null)return;const location=prompt("Course location:",c.location||"");if(location===null)return;c.name=name.trim()||c.name;c.location=location.trim();saveCourses();openCourse(c.id);renderCourses();});
 function openHole(number){activeHoleNumber=number;const c=currentCourse(),h=c.holes.find(x=>x.number===number);if(!h)return;document.getElementById("hole-title").textContent="Hole "+number;document.getElementById("hole-par").value=h.par||4;document.getElementById("hole-index").value=h.strokeIndex||"";document.getElementById("hole-yardage").value=h.yardage||"";showScreen("hole-editor");setTimeout(()=>initHoleMap(h.features||[]),150);}
 function featureStyle(feature){const t=feature.properties&&feature.properties.kind;const styles={tee:{color:"#176b4b",fillColor:"#176b4b",fillOpacity:.8},green:{color:"#398b45",fillColor:"#72bb69",fillOpacity:.55},fairway:{color:"#699d48",fillColor:"#b4d69b",fillOpacity:.45},bunker:{color:"#b18a35",fillColor:"#e5c77b",fillOpacity:.75},water:{color:"#2788ad",fillColor:"#65b6d2",fillOpacity:.65},path:{color:"#8d795c",weight:4}};return styles[t]||{color:"#176b4b"};}
-function initHoleMap(features){if(!window.L){document.getElementById("hole-map").innerHTML="Map library could not load. Connect to the internet and refresh.";return;}if(map){map.remove();map=null;}map=L.map("hole-map",{zoomControl:true}).setView([39.35,-83.39],16);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:20,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);drawnItems=new L.FeatureGroup().addTo(map);if(features&&features.length){const geo={type:"FeatureCollection",features};L.geoJSON(geo,{style:featureStyle,pointToLayer:(f,latlng)=>L.circleMarker(latlng,{radius:9,...featureStyle(f)})}).eachLayer(layer=>drawnItems.addLayer(layer));const bounds=drawnItems.getBounds();if(bounds.isValid())map.fitBounds(bounds.pad(.25));}drawControl=new L.Control.Draw({position:"topleft",draw:{polyline:{shapeOptions:{color:"#8d795c",weight:4}},polygon:{allowIntersection:false,showArea:true,shapeOptions:{color:"#699d48"}},rectangle:false,circle:false,circlemarker:false,marker:{repeatMode:false},},edit:{featureGroup:drawnItems,remove:true}});map.addControl(drawControl);map.on(L.Draw.Event.CREATED,e=>{const layer=e.layer;const type=e.layerType;let kind="fairway";if(type==="marker"){kind="tee";layer.setIcon(L.divIcon({className:"tee-pin",html:'<span style="display:block;width:17px;height:17px;border-radius:50%;background:#176b4b;border:3px solid white;box-shadow:0 1px 5px #333"></span>',iconSize:[17,17],iconAnchor:[8,8]}));}else{const answer=prompt("What are you marking? Type: green, fairway, bunker, water, or path","green");if(!answer)return;kind=answer.toLowerCase().trim();if(!["green","fairway","bunker","water","path"].includes(kind)){alert("Use green, fairway, bunker, water, or path.");return;}layer.setStyle(featureStyle({properties:{kind}}));}layer.feature={type:"Feature",properties:{kind},geometry:layer.toGeoJSON().geometry};drawnItems.addLayer(layer);});map.on(L.Draw.Event.EDITED,()=>{});map.on(L.Draw.Event.DELETED,()=>{});}
+function initHoleMap(features){if(!window.L){document.getElementById("hole-map").innerHTML="Map library could not load. Connect to the internet and refresh.";return;}if(map){map.remove();map=null;}map=L.map("hole-map",{zoomControl:true}).setView([39.35,-83.39],16);L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",{maxZoom:16,attribution:'Imagery: USDA, USGS The National Map'}).addTo(map);drawnItems=new L.FeatureGroup().addTo(map);if(features&&features.length){const geo={type:"FeatureCollection",features};L.geoJSON(geo,{style:featureStyle,pointToLayer:(f,latlng)=>L.circleMarker(latlng,{radius:9,...featureStyle(f)})}).eachLayer(layer=>drawnItems.addLayer(layer));const bounds=drawnItems.getBounds();if(bounds.isValid())map.fitBounds(bounds.pad(.25));}drawControl=new L.Control.Draw({position:"topleft",draw:{polyline:{shapeOptions:{color:"#8d795c",weight:4}},polygon:{allowIntersection:false,showArea:true,shapeOptions:{color:"#699d48"}},rectangle:false,circle:false,circlemarker:false,marker:{repeatMode:false},},edit:{featureGroup:drawnItems,remove:true}});map.addControl(drawControl);map.on(L.Draw.Event.CREATED,e=>{const layer=e.layer;const type=e.layerType;let kind="fairway";if(type==="marker"){kind="tee";layer.setIcon(L.divIcon({className:"tee-pin",html:'<span style="display:block;width:17px;height:17px;border-radius:50%;background:#176b4b;border:3px solid white;box-shadow:0 1px 5px #333"></span>',iconSize:[17,17],iconAnchor:[8,8]}));}else{const answer=prompt("What are you marking? Type: green, fairway, bunker, water, or path","green");if(!answer)return;kind=answer.toLowerCase().trim();if(!["green","fairway","bunker","water","path"].includes(kind)){alert("Use green, fairway, bunker, water, or path.");return;}layer.setStyle(featureStyle({properties:{kind}}));}layer.feature={type:"Feature",properties:{kind},geometry:layer.toGeoJSON().geometry};drawnItems.addLayer(layer);});map.on(L.Draw.Event.EDITED,()=>{});map.on(L.Draw.Event.DELETED,()=>{});}
 document.getElementById("back-to-course").addEventListener("click",()=>{if(map){map.remove();map=null;}openCourse(activeCourseId);});
 document.getElementById("save-hole").addEventListener("click",()=>{const c=currentCourse();if(!c||!map)return;const h=c.holes.find(x=>x.number===activeHoleNumber);h.par=Number(document.getElementById("hole-par").value)||null;h.strokeIndex=Number(document.getElementById("hole-index").value)||null;h.yardage=Number(document.getElementById("hole-yardage").value)||null;h.features=drawnItems.getLayers().map(layer=>{const f=layer.toGeoJSON();f.properties={...(f.properties||{}),kind:(layer.feature&&layer.feature.properties&&layer.feature.properties.kind)||"fairway"};return f;});saveCourses();if(map){map.remove();map=null;}openCourse(activeCourseId);});
 document.getElementById("clear-map").addEventListener("click",()=>{if(!drawnItems)return;if(confirm("Remove all drawings from this hole?"))drawnItems.clearLayers();});
 document.getElementById("locate-map").addEventListener("click",()=>{if(!navigator.geolocation){alert("GPS is not available in this browser.");return;}navigator.geolocation.getCurrentPosition(pos=>{if(map)map.setView([pos.coords.latitude,pos.coords.longitude],18);},err=>alert(err.message),{enableHighAccuracy:true,timeout:15000});});
+
+function yardsBetween(a,b){return Math.round(a.distanceTo(b)*1.0936133);}
+function formatYards(value){return Number.isFinite(value)?value.toLocaleString()+" yd":"—";}
+function stopRangeGPS(){if(gpsWatchId!==null&&navigator.geolocation){navigator.geolocation.clearWatch(gpsWatchId);gpsWatchId=null;}}
+function updateRangeDistances(){
+ const greenEl=document.getElementById("green-distance"),note=document.getElementById("green-distance-note"),tap=document.getElementById("tap-distance");
+ if(currentPosition&&greenCenter){greenEl.textContent=formatYards(yardsBetween(currentPosition,greenCenter));note.textContent="GPS to mapped green center";}else{greenEl.textContent="—";note.textContent=greenCenter?"Waiting for GPS":"No mapped green for this hole";}
+ if(currentPosition&&tapMarker){tap.textContent=formatYards(yardsBetween(currentPosition,tapMarker.getLatLng()));document.getElementById("tap-distance-note").textContent="Straight-line distance from your current GPS position.";}
+}
+function startRangeGPS(){
+ stopRangeGPS();
+ const status=document.getElementById("gps-status"),accuracy=document.getElementById("gps-accuracy");
+ if(!navigator.geolocation){status.textContent="GPS unavailable";return;}
+ status.textContent="Acquiring location…";
+ gpsWatchId=navigator.geolocation.watchPosition(pos=>{
+  currentPosition=L.latLng(pos.coords.latitude,pos.coords.longitude);
+  accuracy.textContent="±"+Math.round(pos.coords.accuracy)+" m";
+  status.textContent=pos.coords.accuracy<=15?"GPS ready":"GPS signal updating";
+  if(!golferMarker){golferMarker=L.circleMarker(currentPosition,{radius:8,color:"#fff",weight:3,fillColor:"#1676d2",fillOpacity:1}).addTo(rangefinderMap).bindTooltip("You",{permanent:false});}
+  else golferMarker.setLatLng(currentPosition);
+  updateRangeDistances();
+ },err=>{status.textContent=err.code===1?"Location permission denied":(err.message||"Waiting for GPS");},{enableHighAccuracy:true,maximumAge:1500,timeout:20000});
+}
+function populateRangeCourses(){
+ const select=document.getElementById("range-course-select");select.innerHTML="";
+ courses.forEach(c=>{const o=document.createElement("option");o.value=c.id;o.textContent=c.name;select.appendChild(o);});
+ if(activeCourseId&&courses.some(c=>c.id===activeCourseId))select.value=activeCourseId;
+ else if(courses.length){activeCourseId=courses[0].id;select.value=activeCourseId;}
+}
+function populateRangeHoles(){
+ const c=currentCourse(),select=document.getElementById("range-hole-select");select.innerHTML="";
+ if(!c)return;
+ (c.holes||createHoles()).forEach(h=>{const o=document.createElement("option");o.value=h.number;o.textContent="Hole "+h.number;select.appendChild(o);});
+ select.value=String(activeHoleNumber);
+}
+function openRangefinder(){
+ if(!courses.length){showScreen("courses");return;}
+ populateRangeCourses();populateRangeHoles();showScreen("rangefinder");
+ setTimeout(()=>{renderRangeHole();startRangeGPS();if(rangefinderMap)rangefinderMap.invalidateSize();},140);
+}
+function renderRangeHole(){
+ const c=currentCourse();if(!c)return;
+ const h=(c.holes||[]).find(x=>Number(x.number)===Number(activeHoleNumber))||{number:activeHoleNumber,features:[]};
+ document.getElementById("rf-hole-title").textContent="Hole "+h.number;
+ document.getElementById("rf-hole-meta").textContent=[h.par?"Par "+h.par:null,h.yardage?formatYards(h.yardage):null].filter(Boolean).join(" · ")||"Satellite hole view";
+ const note=document.getElementById("range-data-note");
+ note.textContent=(h.features&&h.features.length)?"Mapped hole features are displayed over USGS imagery. Green distance is measured to the mapped green area center; confirm mapping accuracy before play.":"This course record has no mapped layout for Hole "+h.number+". GPS position and tap-to-measure are active, but Fairway will not invent a green location or yardage.";
+ greenCenter=null;
+ if(rangeHoleLayer){rangeHoleLayer.clearLayers();}
+ if(!rangefinderMap){
+  const center=c.coordinates&&c.coordinates.length===2?c.coordinates:[39.38071,-83.44823];
+  rangefinderMap=L.map("rangefinder-map",{zoomControl:true,maxZoom:16}).setView(center,16);
+  L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",{minZoom:4,maxZoom:16,attribution:'Imagery: USDA, USGS The National Map'}).addTo(rangefinderMap);
+  rangeHoleLayer=L.featureGroup().addTo(rangefinderMap);
+  rangefinderMap.on("click",e=>{
+   if(tapMarker)rangefinderMap.removeLayer(tapMarker);
+   tapMarker=L.marker(e.latlng,{icon:L.divIcon({className:"range-target-pin",html:"<span>＋</span>",iconSize:[30,30],iconAnchor:[15,15]})}).addTo(rangefinderMap);
+   document.getElementById("tap-distance").textContent=currentPosition?formatYards(yardsBetween(currentPosition,e.latlng)):"Waiting for GPS";
+   document.getElementById("tap-distance-note").textContent=currentPosition?"Straight-line distance from your current GPS position.":"Allow location access to calculate distance.";
+  });
+ }else{
+  const center=c.coordinates&&c.coordinates.length===2?c.coordinates:[39.38071,-83.44823];
+  if(!rangefinderMap.getCenter()||!rangefinderMap.getBounds().contains(center))rangefinderMap.setView(center,16);
+ }
+ const features=h.features||[];
+ if(features.length){
+  const layer=L.geoJSON({type:"FeatureCollection",features},{style:featureStyle,pointToLayer:(f,ll)=>L.circleMarker(ll,{radius:8,...featureStyle(f)})});
+  layer.eachLayer(l=>rangeHoleLayer.addLayer(l));
+  const greens=features.filter(f=>f.properties&&f.properties.kind==="green");
+  if(greens.length){const gl=L.geoJSON({type:"FeatureCollection",features:greens});const b=gl.getBounds();if(b.isValid())greenCenter=b.getCenter();}
+  const bounds=rangeHoleLayer.getBounds();if(bounds.isValid())rangefinderMap.fitBounds(bounds.pad(.22));
+ }else{
+  const center=c.coordinates&&c.coordinates.length===2?c.coordinates:[39.38071,-83.44823];
+  rangefinderMap.setView(center,16);
+ }
+ if(golferMarker&&currentPosition)golferMarker.setLatLng(currentPosition);
+ updateRangeDistances();
+}
+document.getElementById("open-rangefinder").addEventListener("click",openRangefinder);
+document.getElementById("range-course-select").addEventListener("change",e=>{activeCourseId=e.target.value;activeHoleNumber=1;populateRangeHoles();renderRangeHole();});
+document.getElementById("range-hole-select").addEventListener("change",e=>{activeHoleNumber=Number(e.target.value);renderRangeHole();});
+document.getElementById("rf-prev").addEventListener("click",()=>{activeHoleNumber=Math.max(1,activeHoleNumber-1);document.getElementById("range-hole-select").value=String(activeHoleNumber);renderRangeHole();});
+document.getElementById("rf-next").addEventListener("click",()=>{activeHoleNumber=Math.min(18,activeHoleNumber+1);document.getElementById("range-hole-select").value=String(activeHoleNumber);renderRangeHole();});
+document.getElementById("rf-recenter").addEventListener("click",()=>{if(!rangefinderMap)return;if(currentPosition)rangefinderMap.setView(currentPosition,16);else{const c=currentCourse();if(c&&c.coordinates)rangefinderMap.setView(c.coordinates,16);}});
+document.getElementById("open-round-scorecard").addEventListener("click",()=>showScreen("scorecard"));
+
 function updateConnection(){const online=navigator.onLine,el=document.getElementById("connection");el.innerHTML='<i></i> '+(online?"Online":"Offline");el.classList.toggle("offline",!online);}window.addEventListener("online",updateConnection);window.addEventListener("offline",updateConnection);updateConnection();
 document.getElementById("request-location").addEventListener("click",()=>{const status=document.getElementById("gps-status");if(!navigator.geolocation){status.textContent="Location is not supported by this browser.";return;}status.textContent="Requesting GPS location…";navigator.geolocation.getCurrentPosition(pos=>{status.textContent="GPS acquired · ±"+Math.round(pos.coords.accuracy)+" m accuracy.";},err=>{status.textContent=err.message||"Unable to get your location. Check location permissions.";},{enableHighAccuracy:true,timeout:15000,maximumAge:5000});});
 renderCourses();
