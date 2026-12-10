@@ -72,14 +72,14 @@ function featureKind(properties){
  if(raw.includes("tee"))return"tee";if(raw.includes("green"))return"green";if(raw.includes("fairway"))return"fairway";if(raw.includes("bunker")||raw.includes("sand"))return"bunker";if(raw.includes("water")||raw.includes("pond")||raw.includes("lake"))return"water";if(raw.includes("path")||raw.includes("cart"))return"path";return null;
 }
 function featureHoleNumber(properties){const raw=properties.hole||properties.hole_number||properties.hole_num||properties.hole_no||properties.ref||"";const match=String(raw).match(/(?:^|\D)(1[0-8]|[1-9])(?:$|\D)/);return match?Number(match[1]):null;}
-function normalizeTeeSets(detail){
- const raw=detail.tees||detail.tee_sets||detail.teeSets||[];
- return (Array.isArray(raw)?raw:[]).map((tee,index)=>{
-  const holes={};const rows=tee.holes||tee.scorecard||tee.distances||[];
-  if(Array.isArray(rows))rows.forEach(row=>{const n=Number(row.hole||row.number||row.hole_number);const y=Number(row.yardage||row.yards||row.distance);if(n>=1&&n<=18&&y>0)holes[n]=y;});
-  else if(rows&&typeof rows==="object")Object.entries(rows).forEach(([key,value])=>{const n=Number(key),y=Number(typeof value==="object"?(value.yardage||value.yards):value);if(n>=1&&n<=18&&y>0)holes[n]=y;});
-  return {name:tee.name||tee.tee_name||tee.color||tee.tee||("Tee "+(index+1)),gender:tee.gender||null,rating:tee.rating??tee.course_rating??null,slope:tee.slope??tee.slope_rating??null,totalYardage:tee.total_yardage||tee.yardage||null,holes};
- }).filter(t=>Object.keys(t.holes).length||t.totalYardage);
+function normalizeTeeSets(payload){
+ const raw=Array.isArray(payload)?payload:(payload.tees||payload.tee_sets||payload.teeSets||[]);
+ return raw.map((tee,index)=>{
+  const holes={};const rows=tee.holes||tee.scorecard||tee.distances||tee.yardages||tee.hole_yardages||[];
+  if(Array.isArray(rows))rows.forEach(row=>{const n=Number(row.hole||row.number||row.hole_number);const y=Number(row.yardage??row.yards??row.distance??row.length);if(n>=1&&n<=18&&y>0)holes[n]=y;});
+  else if(rows&&typeof rows==="object")Object.entries(rows).forEach(([key,value])=>{const n=Number(key),y=Number(typeof value==="object"?(value.yardage??value.yards??value.distance):value);if(n>=1&&n<=18&&y>0)holes[n]=y;});
+  return {name:tee.name||tee.tee_name||tee.tee_color||tee.color||tee.tee||("Tee "+(index+1)),gender:tee.gender||null,rating:tee.rating??tee.course_rating??tee.mens_rating??null,slope:tee.slope??tee.slope_rating??tee.mens_slope??null,totalYardage:tee.total_yardage??tee.yardage_total??null,holes};
+ }).filter(t=>Object.keys(t.holes).length||t.totalYardage||t.rating||t.slope);
 }
 function importFeatureCollection(data,course){
  const features=Array.isArray(data)?data:(data.features||data.geojson?.features||[]);
@@ -96,44 +96,49 @@ async function importCourseResult(result,button){
  button.disabled=true;button.textContent="Importing…";
  const id=result.id,name=result.course_name||result.name||"Golf course",sourceId=String(id);
  try{
-  const response=await fetch(OPENGOLF_API+"/v1/courses/"+encodeURIComponent(id),{headers:{Accept:"application/json"}});
-  if(!response.ok)throw new Error("Course details returned HTTP "+response.status);
-  const detail=await response.json();
+  setImportStatus("Loading course details, tee boxes and hole-by-hole scorecard…");
+  const base=OPENGOLF_API+"/v1/courses/"+encodeURIComponent(id);
+  const [detailResponse,teesResponse,holesResponse]=await Promise.all([
+   fetch(base,{headers:{Accept:"application/json"}}),
+   fetch(base+"/tees",{headers:{Accept:"application/json"}}).catch(()=>null),
+   fetch(base+"/holes",{headers:{Accept:"application/json"}}).catch(()=>null)
+  ]);
+  if(!detailResponse.ok)throw new Error("Course details returned HTTP "+detailResponse.status);
+  const detail=await detailResponse.json();
+  const teePayload=teesResponse&&teesResponse.ok?await teesResponse.json():{tees:[]};
+  const holePayload=holesResponse&&holesResponse.ok?await holesResponse.json():{holes:[]};
   const courseName=detail.course_name||name;
-  let course=courses.find(c=>c.sourceId===sourceId);
-  if(course){setImportStatus("That course is already in your library.");button.disabled=false;button.textContent="Already Added";return;}
-  course=courses.find(c=>c.name.trim().toLowerCase()===courseName.trim().toLowerCase());
-  if(!course)course={id:"opengolf-"+id,name:courseName,location:[detail.city||result.city,detail.state||result.state].filter(Boolean).join(", "),holes:createHoles(),importedFeatures:[],createdAt:new Date().toISOString()};
-  course.name=courseName;course.location=[detail.city||result.city,detail.state||result.state].filter(Boolean).join(", ")||course.location||"";
-  course.source="OpenGolfAPI";course.sourceId=sourceId;course.coordinates=[Number(detail.latitude||result.latitude),Number(detail.longitude||result.longitude)];
+  let course=courses.find(c=>c.sourceId===sourceId)||courses.find(c=>c.name.trim().toLowerCase()===courseName.trim().toLowerCase());
+  if(!course)course={id:"opengolf-"+id,name:courseName,location:"",holes:createHoles(),importedFeatures:[],createdAt:new Date().toISOString()};
+  course.name=courseName;
+  course.location=[detail.city||result.city,detail.state||result.state].filter(Boolean).join(", ")||course.location||"";
+  course.source="OpenGolfAPI";course.sourceId=sourceId;
+  const lat=Number(detail.latitude??result.latitude),lon=Number(detail.longitude??result.longitude);
+  course.coordinates=Number.isFinite(lat)&&Number.isFinite(lon)?[lat,lon]:null;
   course.par=detail.par_total||result.par_total||null;course.totalYardage=detail.total_yardage||result.total_yardage||null;course.courseType=detail.course_type||result.course_type||null;
-  course.tees=normalizeTeeSets(detail);course.importedFeatures=course.importedFeatures||[];course.holes=course.holes&&course.holes.length===18?course.holes:createHoles();
-  const holeRows=detail.holes||detail.scorecard||[];
-  (Array.isArray(holeRows)?holeRows:[]).forEach(row=>{
+  course.tees=normalizeTeeSets(teePayload);course.importedFeatures=course.importedFeatures||[];
+  course.holes=course.holes&&course.holes.length===18?course.holes:createHoles();
+  const scoreRows=[...(Array.isArray(detail.scorecard)?detail.scorecard:[]),...(Array.isArray(holePayload.holes)?holePayload.holes:[])];
+  scoreRows.forEach(row=>{
    const n=Number(row.hole||row.number||row.hole_number);if(n<1||n>18)return;
    const h=course.holes[n-1];h.par=Number(row.par||row.par_value)||h.par||null;
    h.strokeIndex=Number(row.handicap||row.hcp||row.stroke_index||row.handicap_index)||h.strokeIndex||null;
-   h.yardage=Number(row.yardage||row.yards)||h.yardage||null;
+   if(row.yardage||row.yards)h.yardage=Number(row.yardage||row.yards)||h.yardage||null;
   });
-  course.tees.forEach((tee,index)=>Object.entries(tee.holes).forEach(([n,y])=>{const h=course.holes[Number(n)-1];if(h){h.teeYardages=h.teeYardages||{};h.teeYardages[tee.name]=y;if(index===0&&!h.yardage)h.yardage=y;}}));
-  // The API's spatial endpoint returns the public course features in GeoJSON.
-  try{
-   const featureResponse=await fetch(OPENGOLF_API+"/api/v1/features?course="+encodeURIComponent(id),{headers:{Accept:"application/geo+json, application/json"}});
-   if(featureResponse.ok)importFeatureCollection(await featureResponse.json(),course);
-  }catch(featureError){console.warn("Course features unavailable",featureError);}
+  course.tees.forEach((tee,index)=>Object.entries(tee.holes).forEach(([n,y])=>{const h=course.holes[Number(n)-1];if(h){h.teeYardages=h.teeYardages||{};h.teeYardages[tee.name]=y;if(index===0)h.yardage=y;}}));
   if(!courses.includes(course))courses.push(course);
   saveCourses();renderCourses();
   const mapped=course.holes.filter(h=>h.features&&h.features.length).length;
-  renderImportSummary(course,mapped);
-  openCourse(course.id);
+  renderImportSummary(course,mapped);openCourse(course.id);
  }catch(error){
   console.error(error);button.disabled=false;button.textContent="Retry";
-  setImportStatus("We couldn't import that course right now. Please try again. "+error.message);
+  setImportStatus("We couldn't import that course right now. "+(error.message||"Please try again."));
  }
 }
 function renderImportSummary(course,mapped){
- const count=course.importedFeatures.length+course.holes.reduce((sum,h)=>sum+h.features.length,0);
- setImportStatus("Imported "+course.name+". Loaded "+course.holes.filter(h=>h.par).length+" hole pars and "+course.tees.length+" tee set(s), plus "+count+" mapped features ("+mapped+" holes assigned). Review the imported scorecard before playing.");
+ const pars=course.holes.filter(h=>h.par).length,teeCount=course.tees.length;
+ const yardages=course.holes.filter(h=>h.teeYardages&&Object.keys(h.teeYardages).length).length;
+ setImportStatus("Imported "+course.name+": "+pars+"/18 hole pars, "+teeCount+" tee sets, and tee yardages for "+yardages+"/18 holes. Detailed hole maps are not supplied by the directory's documented public endpoints, so those still need to be mapped. Verify the scorecard before playing.");
 }
 function renderCourses(){const host=document.getElementById("course-list");host.innerHTML="";if(!courses.length){host.innerHTML='<div class="empty-card"><span class="empty-icon">⛳</span><strong>No courses yet</strong><p>Add a course to begin building your library.</p></div>';return;}courses.forEach(course=>{const mapped=course.holes.filter(h=>h.features&&h.features.length).length;const btn=document.createElement("button");btn.className="course-card";btn.innerHTML='<span class="course-thumb">⛳</span><span class="course-card-copy"><strong></strong><small></small></span><span class="course-arrow">›</span>';btn.querySelector("strong").textContent=course.name;btn.querySelector("small").textContent=(course.location||"Location not set")+" · "+mapped+"/18 holes mapped"+(course.source?" · Imported":"");btn.addEventListener("click",()=>openCourse(course.id));host.appendChild(btn);});}
 function currentCourse(){return courses.find(c=>c.id===activeCourseId);}
