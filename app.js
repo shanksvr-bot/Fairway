@@ -126,6 +126,14 @@ async function importCourseResult(result,button){
    if(row.yardage||row.yards)h.yardage=Number(row.yardage||row.yards)||h.yardage||null;
   });
   course.tees.forEach((tee,index)=>Object.entries(tee.holes).forEach(([n,y])=>{const h=course.holes[Number(n)-1];if(h){h.teeYardages=h.teeYardages||{};h.teeYardages[tee.name]=y;if(index===0)h.yardage=y;}}));
+  // Reject obviously corrupt hole pars instead of silently importing them.
+  const importedParTotal=course.holes.reduce((sum,h)=>sum+(Number(h.par)||0),0);
+  if(course.par&&course.holes.every(h=>Number(h.par)>=3&&Number(h.par)<=6)&&importedParTotal!==Number(course.par)){
+   course.holes.forEach(h=>{h.par=null;});
+   course.scorecardWarning="The directory's hole pars did not add up to the published course par ("+course.par+"), so Fairway withheld the unreliable hole pars.";
+  }else{
+   course.scorecardWarning="";
+  }
   if(!courses.includes(course))courses.push(course);
   saveCourses();renderCourses();
   const mapped=course.holes.filter(h=>h.features&&h.features.length).length;
@@ -138,24 +146,28 @@ async function importCourseResult(result,button){
 function renderImportSummary(course,mapped){
  const pars=course.holes.filter(h=>h.par).length,teeCount=course.tees.length;
  const yardages=course.holes.filter(h=>h.teeYardages&&Object.keys(h.teeYardages).length).length;
- setImportStatus("Imported "+course.name+": "+pars+"/18 hole pars, "+teeCount+" tee sets, and tee yardages for "+yardages+"/18 holes. Detailed hole maps are not supplied by the directory's documented public endpoints, so those still need to be mapped. Verify the scorecard before playing.");
+ const warning=course.scorecardWarning?course.scorecardWarning+" ":"";
+ setImportStatus("Imported "+course.name+". "+warning+pars+"/18 valid hole pars, "+teeCount+" tee sets, and tee yardages for "+yardages+"/18 holes. The public directory does not provide verified hole-map geometry for this course.");
 }
 function renderCourses(){const host=document.getElementById("course-list");host.innerHTML="";if(!courses.length){host.innerHTML='<div class="empty-card"><span class="empty-icon">⛳</span><strong>No courses yet</strong><p>Add a course to begin building your library.</p></div>';return;}courses.forEach(course=>{const mapped=course.holes.filter(h=>h.features&&h.features.length).length;const btn=document.createElement("button");btn.className="course-card";btn.innerHTML='<span class="course-thumb">⛳</span><span class="course-card-copy"><strong></strong><small></small></span><span class="course-arrow">›</span>';btn.querySelector("strong").textContent=course.name;btn.querySelector("small").textContent=(course.location||"Location not set")+" · "+mapped+"/18 holes mapped"+(course.source?" · Imported":"");btn.addEventListener("click",()=>openCourse(course.id));host.appendChild(btn);});}
 function currentCourse(){return courses.find(c=>c.id===activeCourseId);}
-function openCourse(id){activeCourseId=id;const c=currentCourse();if(!c)return;document.getElementById("detail-course-name").textContent=c.name;document.getElementById("detail-course-location").textContent=(c.location||"Location not set")+(c.source?" · Imported from OpenGolfAPI":"")+(c.par?" · Par "+c.par:"")+(c.totalYardage?" · "+Number(c.totalYardage).toLocaleString()+" yd":"")+(c.tees&&c.tees.length?" · "+c.tees.length+" tee sets":"");const loose=(c.importedFeatures||[]).length;document.getElementById("imported-map-note").textContent=loose?loose+" imported map features are available, but the source did not identify their hole numbers. You can still add precise hole layouts in the editor.":(c.source?"No unassigned map features were found; check each hole and fill in any missing scorecard details.":"");renderHoles();renderImportedCourseMap(c);showScreen("course-detail");}
+function openCourse(id){activeCourseId=id;const c=currentCourse();if(!c)return;document.getElementById("detail-course-name").textContent=c.name;document.getElementById("detail-course-location").textContent=(c.location||"Location not set")+(c.source?" · Imported from OpenGolfAPI":"")+(c.par?" · Par "+c.par:"")+(c.totalYardage?" · "+Number(c.totalYardage).toLocaleString()+" yd":"")+(c.tees&&c.tees.length?" · "+c.tees.length+" tee sets":"");const loose=(c.importedFeatures||[]).length;document.getElementById("imported-map-note").textContent=(c.scorecardWarning?c.scorecardWarning+" ":"")+(loose?loose+" imported map features are available, but the source did not identify their hole numbers.":(c.source?"Only the course location is available from the public directory. Individual holes, fairways, greens and hazards are not mapped in its public data.":""));renderHoles();renderImportedCourseMap(c);showScreen("course-detail");}
 function renderImportedCourseMap(course){
  const host=document.getElementById("imported-map-preview");
  if(coursePreviewMap){coursePreviewMap.remove();coursePreviewMap=null;}
  const features=[...(course.importedFeatures||[]),...(course.holes||[]).flatMap(h=>h.features||[])];
- if(!features.length){host.innerHTML="";return;}
- host.innerHTML='<div class="section-heading"><h2>Imported Map Features</h2><span class="muted small">'+features.length+' features</span></div><div id="imported-course-map" class="imported-course-map"></div><p class="field-help">These are public map features. Features without a hole number remain at course level until you assign or redraw them.</p>';
+ const center=course.coordinates&&course.coordinates.length===2?course.coordinates:[39.38071,-83.44823];
+ host.innerHTML='<div class="section-heading"><h2>Course Location</h2><span class="muted small">'+(features.length?features.length+" mapped features":"Location only")+'</span></div><div id="imported-course-map" class="imported-course-map"></div><p class="field-help">'+(features.length?"Imported map features are shown where available.":"This marks the course location, not the individual hole layouts. Fairway, green and hazard geometry is not currently available from the public course record.")+'</p>';
  setTimeout(()=>{
-  if(!window.L||!document.getElementById("imported-course-map"))return;
-  const center=course.coordinates||[39.35,-83.39];
+  const mapHost=document.getElementById("imported-course-map");
+  if(!window.L||!mapHost)return;
   coursePreviewMap=L.map("imported-course-map").setView(center,16);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:20,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(coursePreviewMap);
-  const layer=L.geoJSON({type:"FeatureCollection",features},{style:featureStyle,pointToLayer:(f,latlng)=>L.circleMarker(latlng,{radius:7,...featureStyle(f)})}).addTo(coursePreviewMap);
-  const bounds=layer.getBounds();if(bounds.isValid())coursePreviewMap.fitBounds(bounds.pad(.18));
+  L.marker(center).addTo(coursePreviewMap).bindPopup(course.name).openPopup();
+  if(features.length){
+   const layer=L.geoJSON({type:"FeatureCollection",features},{style:featureStyle,pointToLayer:(f,latlng)=>L.circleMarker(latlng,{radius:7,...featureStyle(f)})}).addTo(coursePreviewMap);
+   const bounds=layer.getBounds();if(bounds.isValid())coursePreviewMap.fitBounds(bounds.pad(.18));
+  }
  },160);
 }
 function renderHoles(){const c=currentCourse();if(!c)return;const mapped=c.holes.filter(h=>h.features&&h.features.length).length;document.getElementById("course-hole-count").textContent=mapped+" / 18";document.getElementById("course-progress-fill").style.width=(mapped/18*100)+"%";const grid=document.getElementById("hole-grid");grid.innerHTML="";c.holes.forEach(h=>{const b=document.createElement("button");b.className="hole-tile"+(h.features&&h.features.length?" complete":"");b.innerHTML='<strong></strong><small></small>';b.querySelector("strong").textContent="Hole "+h.number;b.querySelector("small").textContent=(h.par?"Par "+h.par:"Set par")+(h.yardage?" · "+h.yardage+" yd":"");b.addEventListener("click",()=>openHole(h.number));grid.appendChild(b);});}
