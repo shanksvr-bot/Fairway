@@ -52,7 +52,7 @@ async function importCourseResult(result,button){
  button.disabled=true;button.textContent="Importing…";
  const name=result.name||result.display_name.split(",")[0],location=result.display_name;
  const lat=Number(result.lat),lon=Number(result.lon);
- const sourceId=result.osm_type+"/"+result.osm_id;if(courses.some(c=>c.sourceId===sourceId)){setImportStatus("That course is already in your library.");button.disabled=false;button.textContent="Already Added";return;}const course={id:"osm-"+result.osm_type+"-"+result.osm_id,name,location,holes:createHoles(),importedFeatures:[],source:"OpenStreetMap",sourceId,coordinates:[lat,lon],createdAt:new Date().toISOString()};
+ const sourceId=result.osm_type+"/"+result.osm_id;const sameSource=courses.find(c=>c.sourceId===sourceId);if(sameSource){setImportStatus("That course is already in your library.");button.disabled=false;button.textContent="Already Added";return;}let course=courses.find(c=>c.name.trim().toLowerCase()===name.trim().toLowerCase());if(course){course.location=location;course.source="OpenStreetMap";course.sourceId=sourceId;course.coordinates=[lat,lon];course.importedFeatures=course.importedFeatures||[];course.holes=course.holes&&course.holes.length?course.holes:createHoles();}else{course={id:"osm-"+result.osm_type+"-"+result.osm_id,name,location,holes:createHoles(),importedFeatures:[],source:"OpenStreetMap",sourceId,coordinates:[lat,lon],createdAt:new Date().toISOString()};}
  try{
   const query='[out:json][timeout:25];(nwr(around:2500,'+lat+','+lon+')["golf"];nwr(around:2500,'+lat+','+lon+')["leisure"="golf_course"];);out center geom;';
   const endpoint="https://overpass-api.de/api/interpreter?data="+encodeURIComponent(query);
@@ -66,13 +66,13 @@ async function importCourseResult(result,button){
    else course.importedFeatures.push(feature);
   });
   const mapped=course.holes.filter(h=>h.features.length).length;
-  courses.push(course);saveCourses();renderCourses();renderImportSummary(course,mapped);
+  if(!courses.includes(course))courses.push(course);saveCourses();renderCourses();renderImportSummary(course,mapped);
   openCourse(course.id);
  }catch(error){
   console.error(error);
   // Keep the course import useful even if detailed map extraction is temporarily unavailable.
   course.mapImportError=error.message;
-  courses.push(course);saveCourses();renderCourses();
+  if(!courses.includes(course))courses.push(course);saveCourses();renderCourses();
   setImportStatus("Course details were added, but map features could not be retrieved. You can still edit the course manually.");
   openCourse(course.id);
  }
