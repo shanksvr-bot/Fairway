@@ -38,7 +38,7 @@ async function searchCourses(){
 document.getElementById("search-courses").addEventListener("click",searchCourses);
 document.getElementById("course-search").addEventListener("keydown",e=>{if(e.key==="Enter")searchCourses();});
 function osmKind(tags){const g=tags.golf||tags.leisure;if(g==="tee")return"tee";if(g==="green")return"green";if(g==="fairway")return"fairway";if(g==="bunker")return"bunker";if(g==="water_hazard"||g==="water")return"water";if(g==="hole")return"fairway";if(tags.natural==="water")return"water";return null;}
-function featureHoleNumber(tags){const raw=tags["golf:hole"]||tags.hole||tags.ref||"";const match=String(raw).match(/(?:^|\\D)(1[0-8]|[1-9])(?:$|\\D)/);return match?Number(match[1]):null;}
+function featureHoleNumber(tags){const raw=tags["golf:hole"]||tags.hole||tags.ref||"";const match=String(raw).match(/(?:^|\D)(1[0-8]|[1-9])(?:$|\D)/);return match?Number(match[1]):null;}
 function osmElementToFeature(element){
  const tags=element.tags||{},kind=osmKind(tags);if(!kind)return null;
  let geometry;
